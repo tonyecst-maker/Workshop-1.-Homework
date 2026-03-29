@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block title %}Public Rooms{% endblock %}
+{% block content %}
+<section class="panel wide-panel">
+    <div class="panel-header">
+        <h1>Public room catalog</h1>
+        <form method="get" class="inline-form">
+            <input type="search" name="q" placeholder="Search rooms" value="{{ search }}">
+            <button type="submit">Search</button>
+        </form>
+    </div>
+    <div class="catalog-toolbar">
+        <article class="catalog-create-card">
+            <div class="catalog-create-copy">
+                <div class="catalog-create-kicker">New space</div>
+                <h2>Create a room</h2>
+                <p class="muted">Open a public lobby for everyone or build a private room just for invited friends.</p>
+                <div class="catalog-create-points">
+                    <span class="header-chip">public catalog</span>
+                    <span class="header-chip">private invites</span>
+                    <span class="header-chip">room admins</span>
+                </div>
+            </div>
+            <form method="post" action="{{ url_for('create_room') }}" class="stack-form catalog-create-form">
+                <label>Room name<input type="text" name="name" placeholder="Room name" required></label>
+                <label>Description<input type="text" name="description" placeholder="What is this room for?"></label>
+                <fieldset class="visibility-picker">
+                    <legend>Visibility</legend>
+                    <label class="visibility-option">
+                        <input type="radio" name="visibility" value="public" checked>
+                        <span>
+                            <strong>Public</strong>
+                            <small>Shown in the room catalog</small>
+                        </span>
+                    </label>
+                    <label class="visibility-option">
+                        <input type="radio" name="visibility" value="private">
+                        <span>
+                            <strong>Private</strong>
+                            <small>Join by invitation only</small>
+                        </span>
+                    </label>
+                </fieldset>
+                <button type="submit">Create room</button>
+            </form>
+        </article>
+    </div>
+    <div class="catalog-grid">
+        {% for room in rooms %}
+        <article class="catalog-card">
+            <div>
+                <h2>#{{ room.name }}</h2>
+                <div class="room-visibility">{{ 'private room' if room.is_private else 'public room' }}</div>
+            </div>
+            <p>{{ room.description or 'No description.' }}</p>
+            <p>{{ room.memberships|length }} members</p>
+            <form method="post" action="{{ url_for('join_public_room', room_id=room.id) }}">
+                <button type="submit">Join room</button>
+            </form>
+        </article>
+        {% else %}
+        <p>No rooms match your search.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

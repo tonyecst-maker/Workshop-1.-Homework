@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<section class="profile-layout">
+    <article class="panel profile-overview">
+        <div class="profile-hero">
+            <div class="profile-avatar">{{ current_user.username[0]|upper }}</div>
+            <div class="profile-copy">
+                <h1>{{ current_user.username }}</h1>
+                <p class="muted">{{ current_user.email }}</p>
+                <div class="profile-stat-row">
+                    <span class="profile-stat">{{ sidebar.contacts|length }} friends</span>
+                    <span class="profile-stat">{{ sidebar.pending_friend_requests|length }} requests</span>
+                    <span class="profile-stat">{{ sessions|length }} sessions</span>
+                </div>
+            </div>
+        </div>
+        <p class="muted">Manage your password, sessions, contacts, and account safety from one place.</p>
+    </article>
+
+    <article class="panel account-category-panel">
+        <div class="section-heading">
+            <h2>Account categories</h2>
+            <span class="muted">Open each section in a focused window</span>
+        </div>
+        <div class="account-category-grid">
+            <button type="button" class="account-category-card modal-open" data-modal="password-modal">
+                <span class="account-category-kicker">Security</span>
+                <strong>Password</strong>
+                <small>Change your password in a mini window.</small>
+            </button>
+
+            <button type="button" class="account-category-card modal-open" data-modal="sessions-modal">
+                <span class="account-category-kicker">Access</span>
+                <strong>Active sessions</strong>
+                <small>{{ sessions|length }} active browser sessions.</small>
+            </button>
+
+            <button type="button" class="account-category-card modal-open" data-modal="friends-modal">
+                <span class="account-category-kicker">People</span>
+                <strong>Friends</strong>
+                <small>{{ sidebar.contacts|length }} friends and open chats.</small>
+            </button>
+
+            <button type="button" class="account-category-card modal-open" data-modal="requests-modal">
+                <span class="account-category-kicker">Inbox</span>
+                <strong>Pending requests</strong>
+                <small>{{ sidebar.pending_friend_requests|length }} requests waiting for you.</small>
+            </button>
+
+            <button type="button" class="account-category-card modal-open" data-modal="blocked-modal">
+                <span class="account-category-kicker">Privacy</span>
+                <strong>Blocked users</strong>
+                <small>{{ sidebar.blocked_users|length }} blocked accounts.</small>
+            </button>
+
+            <button type="button" class="account-category-card danger-category modal-open" data-modal="delete-modal">
+                <span class="account-category-kicker">Danger zone</span>
+                <strong>Delete account</strong>
+                <small>Remove your profile, owned rooms, and memberships.</small>
+            </button>
+        </div>
+    </article>
+</section>
+<dialog id="password-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Change password</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="security-note compact-note">
+                <strong>Update your password</strong>
+                <span>Enter your current password, choose a new one, and confirm it before saving.</span>
+            </div>
+            {% if request.args.get('password_status') == 'success' %}
+            <div class="inline-feedback inline-feedback-success">
+                <strong>Password updated.</strong>
+                <span>Your new password has been saved successfully.</span>
+            </div>
+            {% elif request.args.get('password_status') == 'error' %}
+            <div class="inline-feedback inline-feedback-error">
+                <strong>Password was not changed.</strong>
+                <span>
+                    {% if request.args.get('password_message') == 'current' %}
+                    The current password you entered is incorrect.
+                    {% elif request.args.get('password_message') == 'mismatch' %}
+                    The new password and confirmation do not match.
+                    {% else %}
+                    Enter a new password to continue.
+                    {% endif %}
+                </span>
+            </div>
+            {% endif %}
+            <form method="post" action="{{ url_for('change_password') }}" class="stack-form">
+                <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                <label>New password<input type="password" name="new_password" autocomplete="new-password" required></label>
+                <label>Confirm new password<input type="password" name="confirm_password" autocomplete="new-password" required></label>
+                <button type="submit">Save new password</button>
+            </form>
+        </div>
+    </div>
+</dialog>
+<dialog id="sessions-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Active sessions</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="security-note compact-note">
+                <strong>Signed in browsers</strong>
+                <span>Review your current sessions and log out any browser you no longer use.</span>
+            </div>
+            {% for item in sessions %}
+            <div class="row-card soft-card">
+                <div>
+                    <strong>{{ item.browser_label }}</strong>
+                    <div class="muted">{{ item.ip_address }} | last seen {{ item.last_seen_at|dt }}</div>
+                </div>
+                <form method="post" action="{{ url_for('revoke_session', session_id=item.id) }}">
+                    <button type="submit">{{ 'Log out current' if item.is_current else 'Log out session' }}</button>
+                </form>
+            </div>
+            {% else %}
+            <div class="muted">No active sessions found.</div>
+            {% endfor %}
+        </div>
+    </div>
+</dialog>
+<dialog id="friends-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Friends and contacts</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="security-note compact-note">
+                <strong>Your people</strong>
+                <span>See presence, unread messages, and quick actions for each friend.</span>
+            </div>
+            {% for item in sidebar.contacts %}
+            <div class="row-card soft-card">
+                <div>
+                    <strong><a href="{{ url_for('user_profile', user_id=item.user.id) }}">{{ item.user.username }}</a></strong>
+                    <div class="muted">{{ item.presence }}{% if item.unread %} | {{ item.unread }} unread{% endif %}</div>
+                </div>
+                <div class="row-actions">
+                    {% if item.thread %}
+                    <a href="{{ url_for('chat', direct=item.thread.id) }}"><button type="button">Open chat</button></a>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('remove_friend', user_id=item.user.id) }}">
+                        <button type="submit" class="ghost-button">Remove</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="muted">No friends yet.</div>
+            {% endfor %}
+        </div>
+    </div>
+</dialog>
+<dialog id="requests-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Pending requests</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="security-note compact-note">
+                <strong>Friend requests</strong>
+                <span>Accept people you know or decline requests you do not want.</span>
+            </div>
+            {% for item in sidebar.pending_friend_requests %}
+            <div class="row-card soft-card">
+                <div>
+                    <strong><a href="{{ url_for('user_profile', user_id=item.user.id) }}">{{ item.user.username }}</a></strong>
+                    <div class="muted">{{ item.relation.note or 'No note' }}</div>
+                </div>
+                <div class="row-actions">
+                    <form method="post" action="{{ url_for('respond_friend_request', relation_id=item.relation.id, action='accept') }}">
+                        <button type="submit">Accept</button>
+                    </form>
+                    <form method="post" action="{{ url_for('respond_friend_request', relation_id=item.relation.id, action='decline') }}">
+                        <button type="submit" class="ghost-button">Decline</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="muted">No incoming friend requests.</div>
+            {% endfor %}
+        </div>
+    </div>
+</dialog>
+<dialog id="blocked-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Blocked users</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="security-note compact-note">
+                <strong>Privacy list</strong>
+                <span>Blocked users cannot contact you directly until you unblock them.</span>
+            </div>
+            {% for block in sidebar.blocked_users %}
+            <div class="row-card soft-card">
+                <div>
+                    <strong><a href="{{ url_for('user_profile', user_id=block.blocked.id) }}">{{ block.blocked.username }}</a></strong>
+                    <div class="muted">Direct contact is blocked</div>
+                </div>
+                <form method="post" action="{{ url_for('unblock_user', block_id=block.id) }}">
+                    <button type="submit">Unblock</button>
+                </form>
+            </div>
+            {% else %}
+            <div class="muted">No blocked users.</div>
+            {% endfor %}
+        </div>
+    </div>
+</dialog>
+<dialog id="delete-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Delete account</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="inline-feedback inline-feedback-error">
+                <strong>This action is permanent.</strong>
+                <span>Your account is removed, rooms you own are deleted, and your other memberships are revoked.</span>
+            </div>
+            <form method="post" action="{{ url_for('delete_account') }}">
+                <button type="submit" class="danger-button">Delete account</button>
+            </form>
+        </div>
+    </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.modal-open').forEach((button) => {
+    button.addEventListener('click', () => {
+        const modal = document.getElementById(button.dataset.modal);
+        if (modal?.showModal) modal.showModal();
+    });
+});
+document.querySelectorAll('.modal-close').forEach((button) => {
+    button.addEventListener('click', () => button.closest('dialog')?.close());
+});
+{% if request.args.get('password_status') in ['error', 'success'] %}
+window.addEventListener('load', () => {
+    const modal = document.getElementById('password-modal');
+    if (modal?.showModal) modal.showModal();
+});
+{% endif %}
+</script>
+{% endblock %}

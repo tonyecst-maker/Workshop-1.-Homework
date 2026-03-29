@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+{% block title %}Classic Chat{% endblock %}
+{% block content %}
+<section class="chat-layout" data-current-user="{{ current_user.id }}">
+    <section class="chat-main panel">
+        <header class="chat-header">
+            <div>
+                <h1>
+                    {% if active_room %}#{{ active_room.name }}{% elif active_direct %}Direct message{% else %}Choose a chat{% endif %}
+                </h1>
+                <p class="muted">
+                    {% if active_room %}{{ active_room.description or 'Room chat' }}{% elif active_direct %}
+                        {% for participant in active_direct.participants %}{% if participant.user_id != current_user.id %}Chat with <a href="{{ url_for('user_profile', user_id=participant.user.id) }}">{{ participant.user.username }}</a>{% endif %}{% endfor %}
+                    {% else %}Use the right sidebar to pick a room or friend.{% endif %}
+                </p>
+                <div class="chat-header-chips">
+                    {% if active_room %}
+                    <span class="header-chip">room</span>
+                    <span class="header-chip">{{ active_room.memberships|length }} members</span>
+                    {% elif active_direct %}
+                    <span class="header-chip">direct</span>
+                    {% if active_direct_other %}<span class="header-chip">with {{ active_direct_other.username }}</span>{% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            {% if active_room %}
+            <div class="header-actions">
+                <button type="button" class="ghost-button modal-open" data-modal="room-actions-modal">Room actions</button>
+            </div>
+            {% endif %}
+        </header>
+        <div id="message-list" class="message-list" data-chat-type="{{ active_chat_type or '' }}" data-chat-id="{{ active_chat_id or '' }}">
+            {% for message in messages %}
+            <article class="message-card" data-message-id="{{ message.id }}">
+                <div class="message-meta"><strong>{% if message.author_id %}<a href="{{ url_for('user_profile', user_id=message.author_id) }}">{{ message.author }}</a>{% else %}{{ message.author }}{% endif %}</strong><span>{{ message.created_at }}</span>{% if message.edited %}<span class="muted">edited</span>{% endif %}</div>
+                {% if message.reply_to %}<div class="reply-pill">Reply to {{ message.reply_to.author }}: {{ message.reply_to.body }}</div>{% endif %}
+                <div class="message-body">{{ message.body }}</div>
+                {% if message.attachments %}
+                <div class="attachment-list">
+                    {% for attachment in message.attachments %}
+                    <a href="{{ attachment.download_url }}" class="attachment-item">{{ attachment.name }}</a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <div class="message-actions">
+                    <button type="button" class="link-button reply-button" data-reply-id="{{ message.id }}" data-reply-author="{{ message.author }}" data-reply-body="{{ message.body|replace('"', '&quot;') }}">Reply</button>
+                    {% if message.can_edit %}<button type="button" class="link-button edit-button" data-edit-id="{{ message.id }}">Edit</button>{% endif %}
+                    {% if message.can_delete %}<button type="button" class="link-button delete-button" data-delete-id="{{ message.id }}">Delete</button>{% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        <div id="typing-indicator" class="typing-indicator hidden"></div>
+        {% if active_chat_id %}
+        <div id="reply-banner" class="reply-banner hidden"></div>
+        {% if active_direct and not direct_can_send %}
+        <div class="reply-banner">This personal chat is read-only because friendship or ban rules no longer allow new messages.</div>
+        {% endif %}
+        {% if active_room or direct_can_send %}
+        <form id="composer-form" class="composer" enctype="multipart/form-data">
+            <input type="hidden" name="chat_type" value="{{ active_chat_type }}">
+            <input type="hidden" name="chat_id" value="{{ active_chat_id }}">
+            <input type="hidden" name="reply_to_id" id="reply_to_id">
+            <textarea name="body" id="composer-body" rows="4" maxlength="3072" placeholder="Write a message"></textarea>
+            <div class="composer-actions">
+                <input type="file" name="attachments" id="attachment-input" multiple>
+                <input type="text" name="attachment_comment" placeholder="Attachment comment (optional)">
+                <button type="submit">Send</button>
+            </div>
+        </form>
+        {% endif %}
+        {% endif %}
+    </section>
+    <aside class="sidebar panel">
+        <details open>
+            <summary>My rooms</summary>
+            <div class="stack-list compact-list">
+                {% for item in sidebar.my_rooms %}
+                <a class="sidebar-link room-link {% if active_room and active_room.id == item.room.id %}active{% endif %}" href="{{ url_for('chat', room=item.room.id) }}">
+                    <span>
+                        <strong>#{{ item.room.name }}</strong>
+                        <small class="room-visibility">{{ 'private room' if item.room.is_private else 'public room' }}</small>
+                    </span>
+                    {% if item.unread %}<span class="badge room-unread" data-room-id="{{ item.room.id }}">{{ item.unread }}</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+        </details>
+        <details open>
+            <summary>Contacts</summary>
+            <div class="stack-list compact-list">
+                {% for item in sidebar.contacts %}
+                <div class="sidebar-contact">
+                    {% if item.thread %}<a class="sidebar-link {% if active_direct and active_direct.id == item.thread.id %}active{% endif %}" href="{{ url_for('chat', direct=item.thread.id) }}">{{ item.user.username }}</a>{% else %}<a href="{{ url_for('user_profile', user_id=item.user.id) }}">{{ item.user.username }}</a>{% endif %}
+                    <span class="presence presence-{{ item.presence|lower }}" data-user-id="{{ item.user.id }}">{{ item.presence }}</span>
+                    {% if item.unread %}<span class="badge direct-unread" data-direct-id="{{ item.thread.id if item.thread else '' }}">{{ item.unread }}</span>{% endif %}
+                    <div class="row-actions">
+                        <form method="post" action="{{ url_for('open_direct_chat', user_id=item.user.id) }}"><button type="submit" class="link-button">Open</button></form>
+                        <form method="post" action="{{ url_for('remove_friend', user_id=item.user.id) }}"><button type="submit" class="link-button">Remove</button></form>
+                        <form method="post" action="{{ url_for('block_user', user_id=item.user.id) }}"><button type="submit" class="link-button">Ban</button></form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% for item in sidebar.pending_friend_requests %}
+            <div class="row-card">
+                <div><strong><a href="{{ url_for('user_profile', user_id=item.user.id) }}">{{ item.user.username }}</a></strong><div class="muted">{{ item.relation.note }}</div></div>
+                <div class="row-actions">
+                    <form method="post" action="{{ url_for('respond_friend_request', relation_id=item.relation.id, action='accept') }}"><button type="submit">Accept</button></form>
+                    <form method="post" action="{{ url_for('respond_friend_request', relation_id=item.relation.id, action='decline') }}"><button type="submit" class="ghost-button">Decline</button></form>
+                </div>
+            </div>
+            {% endfor %}
+        </details>
+        {% if active_room and sidebar.active_members %}
+        <details open>
+            <summary>Room members</summary>
+            <div class="stack-list compact-list">
+                {% for member in sidebar.active_members %}
+                <div class="row-card">
+                    <div>
+                        <strong><a href="{{ url_for('user_profile', user_id=member.user.id) }}">{{ member.user.username }}</a></strong>
+                        <div class="muted">{{ member.role }} | {{ member.presence }}</div>
+                    </div>
+                    {% if member.user.id != current_user.id %}
+                    <div class="row-actions">
+                        {% if member.friendship_status == 'none' %}
+                        <form method="post" action="{{ url_for('send_friend_request') }}">
+                            <input type="hidden" name="username" value="{{ member.user.username }}">
+                            <button type="submit" class="link-button">Add friend</button>
+                        </form>
+                        {% elif member.can_message %}
+                        <form method="post" action="{{ url_for('open_direct_chat', user_id=member.user.id) }}"><button type="submit" class="link-button">Message</button></form>
+                        {% endif %}
+                        {% if member.can_ban or member.can_toggle_admin or member.friendship_status == 'none' %}
+                        <button type="button" class="link-button modal-open" data-modal="member-{{ member.user.id }}-modal">Manage</button>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </details>
+        {% endif %}
+        <details open>
+            <summary>Invites and room controls</summary>
+            {% for invite in sidebar.room_invites %}
+            <div class="row-card">
+                <div><strong>#{{ invite.room.name }}</strong><div class="muted"><a href="{{ url_for('user_profile', user_id=invite.inviter.id) }}">{{ invite.inviter.username }}</a> invited you to this {{ 'private' if invite.room.is_private else 'public' }} room.</div></div>
+                <div class="row-actions">
+                    <form method="post" action="{{ url_for('respond_room_invite', invite_id=invite.id, action='accept') }}"><button type="submit">Accept</button></form>
+                    <form method="post" action="{{ url_for('respond_room_invite', invite_id=invite.id, action='decline') }}"><button type="submit" class="ghost-button">Decline</button></form>
+                </div>
+            </div>
+            {% endfor %}
+            {% if active_room and sidebar.can_manage_active_room %}
+            <div class="stack-list compact-list">
+                {% if sidebar.can_manage_active_room %}
+                <form method="post" action="{{ url_for('invite_to_room', room_id=active_room.id) }}" class="stack-form mini-form">
+                    {% if sidebar.contacts %}
+                    <fieldset class="visibility-picker friend-picker">
+                        <legend>Invite a friend to this room</legend>
+                        {% for item in sidebar.contacts %}
+                        <label class="visibility-option">
+                            <input type="radio" name="username" value="{{ item.user.username }}" {% if loop.first %}checked{% endif %}>
+                            <span>
+                                <strong>{{ item.user.username }}</strong>
+                                <small>{{ item.presence }}{% if item.unread %} | {{ item.unread }} unread{% endif %}</small>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                    <button type="submit">Invite friend</button>
+                    {% else %}
+                    <div class="muted">Add friends first to invite them into this room.</div>
+                    {% endif %}
+                </form>
+                {% endif %}
+                {% for ban in active_room.bans %}
+                <div class="row-card"><div><strong><a href="{{ url_for('user_profile', user_id=ban.banned_user.id) }}">{{ ban.banned_user.username }}</a></strong><div class="muted">Banned by <a href="{{ url_for('user_profile', user_id=ban.banner.id) }}">{{ ban.banner.username }}</a></div></div><form method="post" action="{{ url_for('unban_room_member', room_id=active_room.id, ban_id=ban.id) }}"><button type="submit">Unban</button></form></div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% for block in sidebar.blocked_users %}
+            <div class="row-card"><div><strong><a href="{{ url_for('user_profile', user_id=block.blocked.id) }}">{{ block.blocked.username }}</a></strong><div class="muted">Blocked contact</div></div><form method="post" action="{{ url_for('unblock_user', block_id=block.id) }}"><button type="submit">Unblock</button></form></div>
+            {% endfor %}
+        </details>
+    </aside>
+</section>
+{% if active_room %}
+<dialog id="room-actions-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Room actions</h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            {% if active_room.owner_id == current_user.id or platform_admin %}
+            <form method="post" action="{{ url_for('delete_room', room_id=active_room.id) }}">
+                <button type="submit" class="danger-button">Delete room</button>
+            </form>
+            {% else %}
+            <form method="post" action="{{ url_for('leave_room', room_id=active_room.id) }}">
+                <button type="submit">Leave room</button>
+            </form>
+            {% endif %}
+            {% if sidebar.can_manage_active_room %}
+            <form method="post" action="{{ url_for('invite_to_room', room_id=active_room.id) }}" class="stack-form">
+                {% if sidebar.contacts %}
+                <fieldset class="visibility-picker friend-picker">
+                    <legend>Invite a friend to this room</legend>
+                    {% for item in sidebar.contacts %}
+                    <label class="visibility-option">
+                        <input type="radio" name="username" value="{{ item.user.username }}" {% if loop.first %}checked{% endif %}>
+                        <span>
+                            <strong>{{ item.user.username }}</strong>
+                            <small>{{ item.presence }}{% if item.unread %} | {{ item.unread }} unread{% endif %}</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </fieldset>
+                <button type="submit">Invite friend</button>
+                {% else %}
+                <div class="muted">You do not have any friends available to invite yet.</div>
+                {% endif %}
+            </form>
+            {% endif %}
+            {% for ban in active_room.bans %}
+            <div class="row-card">
+                <div><strong><a href="{{ url_for('user_profile', user_id=ban.banned_user.id) }}">{{ ban.banned_user.username }}</a></strong><div class="muted">Banned by <a href="{{ url_for('user_profile', user_id=ban.banner.id) }}">{{ ban.banner.username }}</a></div></div>
+                <form method="post" action="{{ url_for('unban_room_member', room_id=active_room.id, ban_id=ban.id) }}">
+                    <button type="submit">Unban</button>
+                </form>
+            </div>
+            {% else %}
+            <div class="muted">No banned users.</div>
+            {% endfor %}
+        </div>
+    </div>
+</dialog>
+{% for member in sidebar.active_members %}
+{% if member.user.id != current_user.id and member.role != 'owner' %}
+<dialog id="member-{{ member.user.id }}-modal" class="classic-modal">
+    <div class="modal-shell">
+        <div class="modal-header">
+            <h2>Manage <a href="{{ url_for('user_profile', user_id=member.user.id) }}">{{ member.user.username }}</a></h2>
+            <button type="button" class="ghost-button modal-close">Close</button>
+        </div>
+        <div class="modal-body stack-list">
+            <div class="muted">Role: {{ member.role }} | Presence: {{ member.presence }}</div>
+            {% if member.can_ban %}
+            <form method="post" action="{{ url_for('ban_room_member', room_id=active_room.id, user_id=member.user.id) }}">
+                <button type="submit" class="danger-button">Remove and ban from room</button>
+            </form>
+            {% endif %}
+            {% if member.can_toggle_admin %}
+            <form method="post" action="{{ url_for('toggle_room_admin', room_id=active_room.id, user_id=member.user.id) }}">
+                <button type="submit">{{ 'Remove admin status' if member.role == 'admin' else 'Make admin' }}</button>
+            </form>
+            {% endif %}
+            {% if member.friendship_status == 'none' %}
+            <form method="post" action="{{ url_for('send_friend_request') }}" class="stack-form">
+                <input type="hidden" name="username" value="{{ member.user.username }}">
+                <input type="text" name="note" placeholder="Optional friend request note">
+                <button type="submit">Send friend request</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</dialog>
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+window.chatBootstrap = {
+    activeChatType: {{ active_chat_type|tojson }},
+    activeChatId: {{ active_chat_id|tojson }},
+    currentUserId: {{ current_user.id }},
+};
+</script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

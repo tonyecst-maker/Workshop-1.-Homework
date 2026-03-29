@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Sign In{% endblock %}
+{% block page_class %}auth-page{% endblock %}
+{% block content %}
+<section class="auth-card">
+    <h1>Sign in</h1>
+    <form method="post" class="stack-form">
+        <label>Email<input type="email" name="email" required></label>
+        <label>Password<input type="password" name="password" required></label>
+        <button type="submit">Sign in</button>
+    </form>
+    <p><a href="{{ url_for('password_reset_request') }}">Reset password</a></p>
+    <p>No account yet? <a href="{{ url_for('register') }}">Create one</a></p>
+</section>
+{% endblock %}

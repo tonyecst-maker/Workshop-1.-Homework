@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}User Profile{% endblock %}
+{% block content %}
+<section class="ig-profile-shell">
+    <article class="panel ig-profile-card">
+        <div class="ig-profile-head">
+            <div class="ig-avatar-wrap">
+                <div class="ig-avatar-ring">
+                    <div class="ig-profile-avatar">{{ profile_user.username[0]|upper }}</div>
+                </div>
+            </div>
+            <div class="ig-profile-meta">
+                <div class="ig-profile-topline">
+                    <h1>{{ profile_user.username }}</h1>
+                    {% if profile_user.id != current_user.id %}
+                    <div class="ig-action-row">
+                        {% if can_message and thread %}
+                        <a href="{{ url_for('chat', direct=thread.id) }}"><button type="button">Message</button></a>
+                        {% endif %}
+                        {% if friendship_state == 'none' and not is_blocked_by_me and not is_blocked_me %}
+                        <form method="post" action="{{ url_for('send_friend_request') }}">
+                            <input type="hidden" name="username" value="{{ profile_user.username }}">
+                            <button type="submit">Add friend</button>
+                        </form>
+                        {% elif friendship_state == 'friends' %}
+                        <form method="post" action="{{ url_for('remove_friend', user_id=profile_user.id) }}">
+                            <button type="submit" class="ghost-button ig-secondary-button">Remove friend</button>
+                        </form>
+                        {% elif friendship_state == 'incoming' and relation %}
+                        <form method="post" action="{{ url_for('respond_friend_request', relation_id=relation.id, action='accept') }}">
+                            <button type="submit">Accept</button>
+                        </form>
+                        <form method="post" action="{{ url_for('respond_friend_request', relation_id=relation.id, action='decline') }}">
+                            <button type="submit" class="ghost-button ig-secondary-button">Decline</button>
+                        </form>
+                        {% endif %}
+                        {% if not is_blocked_by_me %}
+                        <form method="post" action="{{ url_for('block_user', user_id=profile_user.id) }}">
+                            <button type="submit" class="ghost-button ig-danger-outline">Block</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="ig-action-row">
+                        <a href="{{ url_for('account') }}"><button type="button" class="ghost-button ig-secondary-button">Edit account</button></a>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="ig-stats">
+                    <div><strong>{{ friendship_state }}</strong><span>relationship</span></div>
+                    {% if profile_user.id != current_user.id %}
+                    <div><strong>{{ profile_presence }}</strong><span>presence</span></div>
+                    {% endif %}
+                    <div><strong>{% if is_blocked_by_me or is_blocked_me %}restricted{% else %}open{% endif %}</strong><span>contact</span></div>
+                </div>
+                <div class="ig-bio">
+                    <strong>{{ profile_user.username }}</strong>
+                    <p>{{ profile_user.bio or 'Classic Chat user' }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="ig-divider"></div>
+        <div class="ig-panels">
+            <article class="ig-info-panel">
+                <div class="ig-panel-title">Profile details</div>
+                <div class="ig-panel-copy">
+                    {% if profile_user.id == current_user.id %}
+                    This is your profile page.
+                    {% elif friendship_state == 'friends' %}
+                    You are connected as friends and can exchange personal messages unless one side blocks the other.
+                    {% elif friendship_state == 'incoming' %}
+                    This user sent you a friend request.
+                    {% elif friendship_state == 'outgoing' %}
+                    Your friend request is waiting for a response.
+                    {% else %}
+                    You are not connected as friends yet.
+                    {% endif %}
+                </div>
+            </article>
+            <article class="ig-info-panel">
+                <div class="ig-panel-title">Privacy</div>
+                <div class="ig-panel-copy">
+                    {% if is_blocked_by_me %}
+                    You blocked this user.
+                    {% elif is_blocked_me %}
+                    This user blocked you.
+                    {% else %}
+                    No blocking is active between you and this user.
+                    {% endif %}
+                </div>
+            </article>
+            {% if profile_user.id != current_user.id and friendship_state == 'none' and not is_blocked_by_me and not is_blocked_me %}
+            <article class="ig-info-panel">
+                <div class="ig-panel-title">Friend request note</div>
+                <form method="post" action="{{ url_for('send_friend_request') }}" class="stack-form">
+                    <input type="hidden" name="username" value="{{ profile_user.username }}">
+                    <input type="text" name="note" placeholder="Optional message">
+                    <button type="submit">Send friend request</button>
+                </form>
+            </article>
+            {% endif %}
+        </div>
+    </article>
+</section>
+{% endblock %}

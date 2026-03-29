@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Classic Chat{% endblock %}</title>
+    <script>
+    (() => {
+        const savedTheme = localStorage.getItem('classic-chat-theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" defer></script>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="app-backdrop" aria-hidden="true">
+        <div class="backdrop-orb orb-one"></div>
+        <div class="backdrop-orb orb-two"></div>
+        <div class="backdrop-grid"></div>
+    </div>
+    <header class="topbar">
+        <div class="brand-lockup">
+            <a class="brand" href="{{ url_for('chat') }}">Classic Chat</a>
+            <span class="brand-subtitle">Classic web rooms, direct messages, and presence</span>
+            {% if current_user.is_authenticated %}
+            <span class="topbar-note">Signed in as <strong>{{ current_user.username }}</strong></span>
+            {% endif %}
+        </div>
+        {% if current_user.is_authenticated %}
+        <nav class="topnav">
+            <button type="button" class="ghost-button nav-action modal-open" data-modal="find-people-modal">
+                Find people
+                {% if shell_sidebar and shell_sidebar.sent_friend_requests %}
+                <span class="nav-badge">{{ shell_sidebar.sent_friend_requests|length }}</span>
+                {% endif %}
+            </button>
+            <button type="button" class="ghost-button nav-action modal-open" data-modal="room-invites-modal">
+                Invites
+                {% if shell_sidebar and shell_sidebar.room_invites %}
+                <span class="nav-badge">{{ shell_sidebar.room_invites|length }}</span>
+                {% endif %}
+            </button>
+            <button type="button" id="theme-toggle" class="ghost-button theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+                <span class="theme-icon theme-icon-light" aria-hidden="true">&#9728;</span>
+                <span class="theme-icon theme-icon-dark" aria-hidden="true">&#9680;</span>
+            </button>
+            <a href="{{ url_for('chat') }}">My rooms</a>
+            <a href="{{ url_for('catalog') }}">Public rooms</a>
+            <a href="{{ url_for('account') }}">Account</a>
+            <form method="post" action="{{ url_for('logout') }}">
+                <button type="submit" class="ghost-button">Sign out</button>
+            </form>
+        </nav>
+        {% endif %}
+    </header>
+    <main class="page-shell {% block page_class %}{% endblock %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <section class="flash-stack">
+                {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </section>
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+    {% if current_user.is_authenticated and shell_sidebar %}
+    <dialog id="find-people-modal" class="classic-modal">
+        <div class="modal-shell">
+            <div class="modal-header">
+                <h2>Find people</h2>
+                <button type="button" class="ghost-button modal-close">Close</button>
+            </div>
+            <div class="modal-body stack-list">
+                <div class="security-note compact-note">
+                    <strong>Add someone by username</strong>
+                    <span>Type the username, add an optional note, and send a friend request.</span>
+                </div>
+                <form method="post" action="{{ url_for('send_friend_request') }}" class="stack-form">
+                    <input type="text" name="username" placeholder="Username" required>
+                    <input type="text" name="note" placeholder="Optional note">
+                    <button type="submit">Send request</button>
+                </form>
+                <div class="section-heading compact-heading">
+                    <h2>Sent requests</h2>
+                    <span class="muted">{{ shell_sidebar.sent_friend_requests|length }} pending</span>
+                </div>
+                {% for item in shell_sidebar.sent_friend_requests %}
+                <div class="row-card soft-card">
+                    <div>
+                        <strong><a href="{{ url_for('user_profile', user_id=item.user.id) }}">{{ item.user.username }}</a></strong>
+                        <div class="muted">{{ item.relation.note or 'No note' }}</div>
+                    </div>
+                    <div class="muted">Waiting for reply</div>
+                </div>
+                {% else %}
+                <div class="muted">You have not sent any pending requests.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </dialog>
+    <dialog id="room-invites-modal" class="classic-modal">
+        <div class="modal-shell">
+            <div class="modal-header">
+                <h2>Room invites</h2>
+                <button type="button" class="ghost-button modal-close">Close</button>
+            </div>
+            <div class="modal-body stack-list">
+                <div class="security-note compact-note">
+                    <strong>Invitations from other people</strong>
+                    <span>When someone invites you to a room, it appears here and you can accept or decline it.</span>
+                </div>
+                {% for invite in shell_sidebar.room_invites %}
+                <div class="row-card soft-card">
+                    <div>
+                        <strong>#{{ invite.room.name }}</strong>
+                        <div class="muted">
+                            <a href="{{ url_for('user_profile', user_id=invite.inviter.id) }}">{{ invite.inviter.username }}</a>
+                            invited you to join this {{ 'private' if invite.room.is_private else 'public' }} room.
+                        </div>
+                    </div>
+                    <div class="row-actions">
+                        <form method="post" action="{{ url_for('respond_room_invite', invite_id=invite.id, action='accept') }}">
+                            <button type="submit">Accept</button>
+                        </form>
+                        <form method="post" action="{{ url_for('respond_room_invite', invite_id=invite.id, action='decline') }}">
+                            <button type="submit" class="ghost-button">Decline</button>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <div class="muted">No room invites right now.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </dialog>
+    {% endif %}
+    <script>
+    (() => {
+        const toggle = document.getElementById('theme-toggle');
+        const root = document.documentElement;
+        const applyTheme = (theme) => {
+            root.setAttribute('data-theme', theme);
+        };
+        applyTheme(root.getAttribute('data-theme') || 'light');
+        if (toggle) {
+            toggle.addEventListener('click', () => {
+                const next = (root.getAttribute('data-theme') || 'light') === 'black' ? 'light' : 'black';
+                localStorage.setItem('classic-chat-theme', next);
+                applyTheme(next);
+            });
+        }
+        document.querySelectorAll('.modal-open').forEach((button) => {
+            button.addEventListener('click', () => {
+                const modal = document.getElementById(button.dataset.modal);
+                if (modal?.showModal) modal.showModal();
+            });
+        });
+        document.querySelectorAll('.modal-close').forEach((button) => {
+            button.addEventListener('click', () => button.closest('dialog')?.close());
+        });
+    })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
